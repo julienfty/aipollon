@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quel instrument ? · IA de reconnaissance sonore</title>
+<title>Analyse sonore · instruments, effets, tempo</title>
 <style>
   :root {
     --bg: #fafaf7; --card: #ffffff; --text: #1c1b19; --muted: #6b6862;
-    --accent: #6d4aff; --accent-text: #ffffff; --bar: #ebe8f7; --border: #e4e1da; --danger: #d33b3b;
+    --accent: #6d4aff; --accent-text: #ffffff; --bar: #ebe8f7; --border: #e4e1da; --danger: #d33b3b; --warn: #a15c00;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #161512; --card: #201f1b; --text: #f1efe9; --muted: #a09b92;
-      --accent: #9b82ff; --accent-text: #15131f; --bar: #2e2b3d; --border: #34322c; --danger: #ff7b7b;
+      --accent: #9b82ff; --accent-text: #15131f; --bar: #2e2b3d; --border: #34322c; --danger: #ff7b7b; --warn: #ffb454;
     }
   }
   * { box-sizing: border-box; }
@@ -21,144 +21,143 @@
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     display: flex; justify-content: center; padding: 24px 16px;
   }
-  main { width: 100%; max-width: 560px; }
+  main { width: 100%; max-width: 720px; }
   h1 { font-size: 1.8rem; margin: 8px 0 4px; }
+  h2 { font-size: 1.05rem; margin: 0 0 14px; }
   .sub { color: var(--muted); margin: 0 0 24px; line-height: 1.5; }
-  .card {
-    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
-    padding: 20px; margin-bottom: 16px;
-  }
-  .drop {
-    border: 2px dashed var(--border); border-radius: 12px; padding: 28px 16px;
-    text-align: center; cursor: pointer; transition: border-color .15s, background .15s;
-  }
+  .muted { color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+  .drop { display: block; border: 2px dashed var(--border); border-radius: 12px; padding: 28px 16px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
   .drop.over, .drop:hover { border-color: var(--accent); background: var(--bar); }
   .drop strong { display: block; font-size: 1.05rem; margin-bottom: 4px; }
   .drop span { color: var(--muted); font-size: .9rem; }
   .or { text-align: center; color: var(--muted); margin: 14px 0; font-size: .9rem; }
-  button {
-    width: 100%; padding: 14px; border: 0; border-radius: 12px; font-size: 1rem; font-weight: 600;
-    background: var(--accent); color: var(--accent-text); cursor: pointer;
-  }
-  button:disabled { opacity: .5; cursor: not-allowed; }
-  button.recording { background: var(--danger); color: #fff; }
+  button.main { width: 100%; padding: 14px; border: 0; border-radius: 12px; font-size: 1rem; font-weight: 600; background: var(--accent); color: var(--accent-text); cursor: pointer; }
+  button.main:disabled { opacity: .5; cursor: not-allowed; }
+  button.main.recording { background: var(--danger); color: #fff; }
   #status { color: var(--muted); text-align: center; min-height: 1.4em; margin: 0 0 12px; }
   #status.error { color: var(--danger); }
-  audio { width: 100%; margin-bottom: 16px; }
-  .row { margin-bottom: 14px; }
-  .row .label { display: flex; justify-content: space-between; margin-bottom: 6px; font-weight: 600; }
-  .row .label small { font-weight: 400; color: var(--muted); }
-  .track { background: var(--bar); border-radius: 999px; height: 12px; overflow: hidden; }
-  .fill { height: 100%; background: var(--accent); border-radius: 999px; width: 0; transition: width .5s ease; }
-  .row.top .label { font-size: 1.15rem; }
-  footer { color: var(--muted); font-size: .8rem; text-align: center; line-height: 1.5; margin-top: 24px; }
+  audio { width: 100%; margin-bottom: 4px; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+  .stat { background: var(--bar); border-radius: 12px; padding: 12px; }
+  .stat b { display: block; font-size: 1.6rem; line-height: 1.1; }
+  .stat span { color: var(--muted); font-size: .8rem; }
+  .fix { margin-top: 12px; font-size: .85rem; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .fix button { border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: .85rem; }
+  .warn { color: var(--warn); font-size: .85rem; margin: 10px 0 0; }
+
+  .ctrl { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; font-size: .9rem; color: var(--muted); }
+  .ctrl input { flex: 1; accent-color: var(--accent); }
+  .track { margin-bottom: 16px; }
+  .track .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; font-weight: 600; }
+  .track .head small { font-weight: 400; color: var(--muted); }
+  .strip { position: relative; display: flex; height: 26px; background: var(--bar); border-radius: 8px; overflow: hidden; }
+  .cell { flex: 1; background: var(--accent); }
+  .bar { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--text); opacity: .22; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { background: var(--bar); border-radius: 999px; padding: 3px 10px; font-size: .8rem; }
+  .axis { display: flex; justify-content: space-between; color: var(--muted); font-size: .75rem; margin-top: -6px; }
+  footer { color: var(--muted); font-size: .8rem; text-align: center; line-height: 1.6; margin-top: 24px; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
-  <h1>🎶 Quel instrument ?</h1>
-  <p class="sub">Envoie un son ou enregistre-toi : l'IA devine l'instrument. Tout se passe dans ton navigateur, ton audio n'est envoyé nulle part.</p>
+  <h1>🎧 Analyse sonore</h1>
+  <p class="sub">Envoie un morceau ou enregistre-toi : l'IA repère les instruments, les effets, le tempo et les mesures. Tout se passe dans ton navigateur, ton audio n'est envoyé nulle part.</p>
 
   <div class="card">
-    <p id="status">Chargement de l'IA…</p>
-
+    <p id="status">Chargement…</p>
     <label class="drop" id="drop">
       <strong>📁 Choisis un fichier audio</strong>
       <span>ou glisse-le ici (wav, mp3, ogg, m4a…)</span>
       <input id="file" type="file" accept="audio/*" hidden>
     </label>
-
     <div class="or">— ou —</div>
-
-    <button id="rec" disabled>🎤 Enregistrer avec le micro</button>
+    <button class="main" id="rec" disabled>🎤 Enregistrer avec le micro</button>
   </div>
 
-  <div class="card" id="result" hidden>
-    <audio id="player" controls></audio>
-    <div id="bars"></div>
+  <div id="results" hidden>
+    <div class="card">
+      <audio id="player" controls></audio>
+    </div>
+
+    <div class="card" id="rhythm"></div>
+
+    <div class="card">
+      <h2>🎸 Instruments détectés au fil du temps</h2>
+      <div id="instrMsg" class="muted" hidden></div>
+      <div id="instrBody" hidden>
+        <div class="ctrl">
+          <label for="thr">Sensibilité</label>
+          <input id="thr" type="range" min="20" max="90" step="5" value="50">
+          <span id="thrVal">seuil 50 %</span>
+        </div>
+        <div id="tracks"></div>
+        <div class="axis" id="axis"></div>
+      </div>
+    </div>
   </div>
 
   <footer>
-    Modèle entraîné sur NSynth (Google Magenta, CC BY 4.0).<br>
-    Fonctionne mieux avec une note ou un instrument seul, sans bruit de fond.
+    Modèle entraîné sur des mélanges de notes NSynth (Google Magenta, CC BY 4.0) avec effets simulés.<br>
+    Les résultats sont indicatifs : sur de la musique enregistrée complexe, l'IA peut se tromper.<br>
+    Les lignes verticales sur les pistes marquent le début de chaque mesure.
   </footer>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.1/dist/ort.min.js"></script>
+<script src="rhythm.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
-const MAX_WINDOWS = 10;
+const SR = 16000;            // fréquence utilisée partout
+const HOP_S = 2;             // pas entre deux fenêtres d'analyse (secondes)
+const MAX_INSTR_S = 90;      // on analyse les instruments sur les 90 premières secondes
+const MAX_RHYTHM_S = 300;    // et le rythme sur 5 minutes maximum
+
 const EMOJI = {
   bass: "🎸", brass: "🎺", flute: "🎶", guitar: "🎸", keyboard: "🎹", mallet: "🥁",
   organ: "🎹", reed: "🎷", string: "🎻", synth_lead: "🎛️", vocal: "🎤",
 };
+const FX_EMOJI = {
+  reverb: "🌊", delay: "🔁", distortion: "🔥", chorus: "🌀",
+  phaser: "🌗", lowpass: "🔉", highpass: "🔊", bitcrush: "👾",
+};
 
-let cfg, session, filters, fft, hann;
+let cfg = null, session = null, filters = null, fft = null, hann = null;
+const state = { duration: 0, rhythm: null, envCache: null, timeline: null };
 
 function setStatus(msg, isError = false) {
   const el = $("#status");
   el.textContent = msg;
   el.classList.toggle("error", isError);
 }
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /* ---------- Chargement ---------- */
 async function init() {
+  $("#rec").disabled = false;
+  setStatus("Prêt ! Envoie un son 👇");
   try {
     cfg = await (await fetch("config.json")).json();
+    if (!cfg.effects) throw new Error("config v1");
     filters = Float32Array.from(cfg.mel_filters);
-    fft = makeFFT(cfg.n_fft);
+    fft = Rhythm.makeFFT(cfg.n_fft);
     hann = new Float32Array(cfg.n_fft);
     for (let i = 0; i < cfg.n_fft; i++) hann[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / cfg.n_fft);
-
     ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.1/dist/";
     session = await ort.InferenceSession.create("model.onnx", { executionProviders: ["wasm"] });
-
-    setStatus("Prêt ! Envoie un son 👇");
-    $("#rec").disabled = false;
   } catch (e) {
-    console.error(e);
-    setStatus("Impossible de charger le modèle (model.onnx / config.json). Vérifie qu'ils sont à côté de index.html et que le site est bien hébergé.", true);
+    console.warn("Modèle v2 indisponible :", e);
+    session = null;
   }
 }
 
-/* ---------- FFT (radix-2) ---------- */
-function makeFFT(n) {
-  const cos = new Float32Array(n / 2), sin = new Float32Array(n / 2);
-  for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos((2 * Math.PI * i) / n); sin[i] = Math.sin((2 * Math.PI * i) / n); }
-  const bits = Math.log2(n), rev = new Uint32Array(n);
-  for (let i = 0; i < n; i++) {
-    let r = 0;
-    for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b);
-    rev[i] = r;
-  }
-  return function (re, im) {
-    for (let i = 0; i < n; i++) {
-      const j = rev[i];
-      if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
-    }
-    for (let size = 2; size <= n; size *= 2) {
-      const half = size / 2, step = n / size;
-      for (let i = 0; i < n; i += size) {
-        for (let j = i, k = 0; j < i + half; j++, k += step) {
-          const l = j + half;
-          const tre = re[l] * cos[k] + im[l] * sin[k];
-          const tim = -re[l] * sin[k] + im[l] * cos[k];
-          re[l] = re[j] - tre; im[l] = im[j] - tim;
-          re[j] += tre; im[j] += tim;
-        }
-      }
-    }
-  };
-}
-
-/* ---------- Spectrogramme mel (identique à librosa) ---------- */
+/* ---------- Spectrogramme mel (identique à librosa et à l'entraînement) ---------- */
 function melFromWaveform(y) {
   const N = cfg.n_fft, H = cfg.hop, pad = N / 2;
-  const L = Math.round(cfg.sr * cfg.duration);
-  const T = cfg.n_frames, M = cfg.n_mels, F = N / 2 + 1;
-
-  // signal complété à 4 s puis "reflect padding" comme librosa (center=True)
+  const L = Math.round(cfg.sr * cfg.duration), T = cfg.n_frames, M = cfg.n_mels, F = N / 2 + 1;
   const x = new Float32Array(L + 2 * pad);
   const n = Math.min(y.length, L);
   for (let i = 0; i < n; i++) x[pad + i] = y[i];
@@ -166,7 +165,6 @@ function melFromWaveform(y) {
     x[i] = pad - i < L ? x[pad + (pad - i)] : 0;
     x[pad + L + i] = L - 2 - i >= 0 ? x[pad + (L - 2 - i)] : 0;
   }
-
   const mel = new Float32Array(M * T);
   const re = new Float32Array(N), im = new Float32Array(N), power = new Float32Array(F);
   for (let t = 0; t < T; t++) {
@@ -175,14 +173,11 @@ function melFromWaveform(y) {
     fft(re, im);
     for (let k = 0; k < F; k++) power[k] = re[k] * re[k] + im[k] * im[k];
     for (let m = 0; m < M; m++) {
-      let s = 0;
-      const base = m * F;
+      let s = 0; const base = m * F;
       for (let k = 0; k < F; k++) s += filters[base + k] * power[k];
       mel[m * T + t] = s;
     }
   }
-
-  // power_to_db(ref=max, top_db=80)
   const amin = 1e-10;
   let max = 0;
   for (let i = 0; i < mel.length; i++) if (mel[i] > max) max = mel[i];
@@ -202,66 +197,160 @@ function melFromWaveform(y) {
   return mel;
 }
 
-/* ---------- Audio : décodage + rééchantillonnage 16 kHz mono ---------- */
+/* ---------- Audio ---------- */
 async function decodeTo16k(arrayBuffer) {
   const AC = window.AudioContext || window.webkitAudioContext;
   const ctx = new AC();
   const buf = await ctx.decodeAudioData(arrayBuffer.slice(0));
   ctx.close();
-  const len = Math.max(1, Math.ceil(buf.duration * cfg.sr));
-  const off = new OfflineAudioContext(1, len, cfg.sr);
+  const len = Math.max(1, Math.ceil(buf.duration * SR));
+  const off = new OfflineAudioContext(1, len, SR);
   const src = off.createBufferSource();
-  src.buffer = buf;
-  src.connect(off.destination);
-  src.start();
-  const out = await off.startRendering();
-  return out.getChannelData(0);
+  src.buffer = buf; src.connect(off.destination); src.start();
+  return (await off.startRendering()).getChannelData(0);
 }
 
-/* ---------- Prédiction ---------- */
-async function predict(y) {
-  const L = Math.round(cfg.sr * cfg.duration);
+const sigmoid = (z) => 1 / (1 + Math.exp(-z));
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+/* ---------- Instruments : fenêtres de 4 s glissantes ---------- */
+async function detectInstruments(y) {
+  const L = Math.round(cfg.sr * cfg.duration), hop = HOP_S * SR;
+  const maxLen = Math.min(y.length, MAX_INSTR_S * SR);
   const starts = [];
-  for (let d = 0; d < Math.max(1, y.length - L / 2) && starts.length < MAX_WINDOWS; d += L) starts.push(d);
+  for (let d = 0; d === 0 || d + L / 2 <= maxLen; d += hop) starts.push(d);
 
-  const probs = new Float32Array(cfg.classes.length);
-  for (const d of starts) {
-    const mel = melFromWaveform(y.subarray(d, d + L));
-    const input = new ort.Tensor("float32", mel, [1, 1, cfg.n_mels, cfg.n_frames]);
-    const out = await session.run({ mel: input });
-    const logits = out[Object.keys(out)[0]].data;
-    const mx = Math.max(...logits);
-    const exps = Array.from(logits, (z) => Math.exp(z - mx));
-    const sum = exps.reduce((a, b) => a + b, 0);
-    exps.forEach((e, i) => (probs[i] += e / sum / starts.length));
+  const C = cfg.classes.length, E = cfg.effects.length;
+  const P = [], FX = [];
+  for (let i = 0; i < starts.length; i++) {
+    const seg = y.subarray(starts[i], starts[i] + L);
+    let e = 0, cnt = 0;
+    for (let j = 0; j < seg.length; j += 8) { e += seg[j] * seg[j]; cnt++; }
+    if (Math.sqrt(e / Math.max(1, cnt)) < 0.004) { P.push(new Float32Array(C)); FX.push(new Float32Array(C * E)); continue; }
+
+    const mel = melFromWaveform(seg);
+    const out = await session.run({ mel: new ort.Tensor("float32", mel, [1, 1, cfg.n_mels, cfg.n_frames]) });
+    P.push(Float32Array.from(out.presence.data, sigmoid));
+    FX.push(Float32Array.from(out.effects.data, sigmoid));
+    if (i % 3 === 0) { setStatus(`Analyse des instruments… ${i + 1}/${starts.length}`); await tick(); }
   }
-  return probs;
+  return { P, FX, W: starts.length, hop: HOP_S, t0: cfg.duration / 2 - HOP_S / 2 };
 }
 
-function showResults(probs, url) {
-  $("#player").src = url;
-  const order = [...probs.keys()].sort((a, b) => probs[b] - probs[a]).slice(0, 3);
-  $("#bars").innerHTML = order.map((i, rank) => {
-    const cls = cfg.classes[i];
-    const pct = (probs[i] * 100).toFixed(1);
-    const nom = cfg.names_fr[cls] || cls;
-    return `<div class="row ${rank === 0 ? "top" : ""}">
-      <div class="label"><span>${EMOJI[cls] || "🎵"} ${nom}</span><small>${pct} %</small></div>
-      <div class="track"><div class="fill" data-w="${pct}"></div></div></div>`;
-  }).join("");
-  $("#result").hidden = false;
-  requestAnimationFrame(() => requestAnimationFrame(() =>
-    document.querySelectorAll(".fill").forEach((el) => (el.style.width = el.dataset.w + "%"))));
+/* ---------- Affichage : rythme ---------- */
+function showRhythm() {
+  const box = $("#rhythm");
+  const r = state.rhythm;
+  if (!r || !r.ok) {
+    box.innerHTML = `<h2>🥁 Rythme</h2><p class="muted">${r ? r.reason : "Non calculé."}</p>`;
+    return;
+  }
+  const warns = [];
+  if (r.clarity < 0.35) warns.push("Pulsation peu claire : estimation à prendre avec prudence.");
+  if (r.meterConfidence < 0.3) warns.push("Nombre de temps par mesure incertain.");
+  box.innerHTML = `
+    <h2>🥁 Rythme</h2>
+    <div class="stats">
+      <div class="stat"><b>${r.bpm.toFixed(1)}</b><span>BPM</span></div>
+      <div class="stat"><b>${r.perBar}</b><span>temps par mesure</span></div>
+      <div class="stat"><b>${r.bars}</b><span>mesures</span></div>
+      <div class="stat"><b>${r.beatsCount}</b><span>temps au total</span></div>
+    </div>
+    <div class="fix">Le tempo te semble 2 fois trop lent ou trop rapide ?
+      <button data-mul="2">× 2</button><button data-mul="0.5">÷ 2</button>
+      <button data-mul="0">↺ auto</button></div>
+    ${warns.map((w) => `<p class="warn">⚠️ ${w}</p>`).join("")}`;
 }
 
+$("#rhythm").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-mul]");
+  if (!b || !state.envCache) return;
+  const mul = +b.dataset.mul;
+  const base = state.rhythm && state.rhythm.ok ? state.rhythm.bpm : null;
+  const bpm = mul === 0 ? null : base * mul;
+  state.rhythm = Rhythm.analyzeFromEnv(state.envCache, state.duration, bpm);
+  showRhythm();
+  renderTracks();
+});
+
+/* ---------- Affichage : pistes par instrument ---------- */
+function renderTracks() {
+  const tl = state.timeline;
+  if (!tl) return;
+  const thr = +$("#thr").value / 100;
+  $("#thrVal").textContent = `seuil ${Math.round(thr * 100)} %`;
+  const C = cfg.classes.length, E = cfg.effects.length;
+  const span = tl.W * tl.hop;
+
+  const found = [];
+  for (let c = 0; c < C; c++) {
+    let mx = 0, sum = 0;
+    for (let w = 0; w < tl.W; w++) { const p = tl.P[w][c]; if (p > mx) mx = p; sum += p; }
+    if (mx >= thr) found.push({ c, sum });
+  }
+  found.sort((a, b) => b.sum - a.sum);
+
+  const r = state.rhythm;
+  let lines = "";
+  if (r && r.ok) {
+    const ds = r.downbeats.filter((t) => t >= tl.t0 && t < tl.t0 + span);
+    if (ds.length <= 150) lines = ds.map((t) => `<i class="bar" style="left:${(((t - tl.t0) / span) * 100).toFixed(2)}%"></i>`).join("");
+  }
+
+  $("#tracks").innerHTML = found.length ? found.map(({ c }) => {
+    const cls = cfg.classes[c];
+    const fam = cls.replace(/_(acoustic|electronic|synthetic)$/, "");
+    let active = 0, cells = "";
+    const fxSum = new Float32Array(E);
+    for (let w = 0; w < tl.W; w++) {
+      const p = tl.P[w][c];
+      if (p >= thr) { active++; for (let e = 0; e < E; e++) fxSum[e] += tl.FX[w][c * E + e]; }
+      cells += `<div class="cell" style="opacity:${p >= thr ? (0.35 + 0.65 * p).toFixed(2) : 0}"></div>`;
+    }
+    const chips = [];
+    for (let e = 0; e < E; e++) {
+      const avg = active ? fxSum[e] / active : 0;
+      if (avg >= 0.5) chips.push(`<span class="chip">${FX_EMOJI[cfg.effects[e]] || "✨"} ${cfg.effects_fr[cfg.effects[e]] || cfg.effects[e]} · ${Math.round(avg * 100)} %</span>`);
+    }
+    return `<div class="track">
+      <div class="head"><span>${EMOJI[fam] || "🎵"} ${cfg.names_fr[cls] || cls}</span><small>présent ${Math.round((active / tl.W) * 100)} % du temps</small></div>
+      <div class="strip">${cells}${lines}</div>
+      ${chips.length ? `<div class="chips">${chips.join("")}</div>` : `<div class="chips"><span class="chip">son propre (aucun effet détecté)</span></div>`}
+    </div>`;
+  }).join("") : `<p class="muted">Aucun instrument détecté avec ce seuil. Essaie de baisser la sensibilité.</p>`;
+
+  $("#axis").innerHTML = `<span>${fmt(tl.t0)}</span><span>${fmt(Math.min(tl.t0 + span, state.duration))}</span>`;
+}
+$("#thr").addEventListener("input", renderTracks);
+
+/* ---------- Pipeline complet ---------- */
 async function analyse(arrayBuffer, url) {
+  $("#rec").disabled = true;
   try {
-    $("#rec").disabled = true;
-    setStatus("Analyse en cours…");
+    setStatus("Lecture du son…");
     const y = await decodeTo16k(arrayBuffer);
-    const probs = await predict(y);
-    showResults(probs, url);
-    setStatus("Voilà ce que l'IA a entendu 👇");
+    state.duration = y.length / SR;
+    state.rhythm = null; state.envCache = null; state.timeline = null;
+    $("#player").src = url;
+    $("#results").hidden = false;
+
+    setStatus("Analyse du rythme…");
+    await tick();
+    state.rhythm = Rhythm.analyze(y.subarray(0, MAX_RHYTHM_S * SR), SR);
+    state.envCache = state.rhythm.cache || null;
+    showRhythm();
+
+    if (!session) {
+      $("#instrBody").hidden = true;
+      $("#instrMsg").hidden = false;
+      $("#instrMsg").textContent = "Le modèle d'instruments v2 n'est pas installé sur ce site (model.onnx et config.json de la v2). Le rythme fonctionne déjà.";
+    } else {
+      $("#instrMsg").hidden = true;
+      state.timeline = await detectInstruments(y);
+      $("#instrBody").hidden = false;
+      renderTracks();
+    }
+    setStatus("Analyse terminée 👇");
   } catch (e) {
     console.error(e);
     setStatus("Impossible de lire ce son. Essaie un autre fichier (wav ou mp3).", true);
@@ -272,7 +361,7 @@ async function analyse(arrayBuffer, url) {
 
 /* ---------- Fichier ---------- */
 async function handleFile(file) {
-  if (!file || !session) return;
+  if (!file) return;
   await analyse(await file.arrayBuffer(), URL.createObjectURL(file));
 }
 $("#file").addEventListener("change", (e) => handleFile(e.target.files[0]));
@@ -302,8 +391,8 @@ $("#rec").addEventListener("click", async () => {
     recorder.start();
     $("#rec").textContent = "⏹ Arrêter l'enregistrement";
     $("#rec").classList.add("recording");
-    setStatus("Je t'écoute… (10 s max)");
-    timer = setTimeout(() => recorder && recorder.stop(), 10000);
+    setStatus("Je t'écoute… (30 s max)");
+    timer = setTimeout(() => recorder && recorder.stop(), 30000);
   } catch (e) {
     setStatus("Micro inaccessible : autorise-le dans ton navigateur.", true);
   }
