@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quel instrument ? · IA de reconnaissance sonore</title>
+<style>
+  :root {
+    --bg: #fafaf7; --card: #ffffff; --text: #1c1b19; --muted: #6b6862;
+    --accent: #6d4aff; --accent-text: #ffffff; --bar: #ebe8f7; --border: #e4e1da; --danger: #d33b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161512; --card: #201f1b; --text: #f1efe9; --muted: #a09b92;
+      --accent: #9b82ff; --accent-text: #15131f; --bar: #2e2b3d; --border: #34322c; --danger: #ff7b7b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; justify-content: center; padding: 24px 16px;
+  }
+  main { width: 100%; max-width: 560px; }
+  h1 { font-size: 1.8rem; margin: 8px 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; line-height: 1.5; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    padding: 20px; margin-bottom: 16px;
+  }
+  .drop {
+    border: 2px dashed var(--border); border-radius: 12px; padding: 28px 16px;
+    text-align: center; cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  .drop.over, .drop:hover { border-color: var(--accent); background: var(--bar); }
+  .drop strong { display: block; font-size: 1.05rem; margin-bottom: 4px; }
+  .drop span { color: var(--muted); font-size: .9rem; }
+  .or { text-align: center; color: var(--muted); margin: 14px 0; font-size: .9rem; }
+  button {
+    width: 100%; padding: 14px; border: 0; border-radius: 12px; font-size: 1rem; font-weight: 600;
+    background: var(--accent); color: var(--accent-text); cursor: pointer;
+  }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.recording { background: var(--danger); color: #fff; }
+  #status { color: var(--muted); text-align: center; min-height: 1.4em; margin: 0 0 12px; }
+  #status.error { color: var(--danger); }
+  audio { width: 100%; margin-bottom: 16px; }
+  .row { margin-bottom: 14px; }
+  .row .label { display: flex; justify-content: space-between; margin-bottom: 6px; font-weight: 600; }
+  .row .label small { font-weight: 400; color: var(--muted); }
+  .track { background: var(--bar); border-radius: 999px; height: 12px; overflow: hidden; }
+  .fill { height: 100%; background: var(--accent); border-radius: 999px; width: 0; transition: width .5s ease; }
+  .row.top .label { font-size: 1.15rem; }
+  footer { color: var(--muted); font-size: .8rem; text-align: center; line-height: 1.5; margin-top: 24px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎶 Quel instrument ?</h1>
+  <p class="sub">Envoie un son ou enregistre-toi : l'IA devine l'instrument. Tout se passe dans ton navigateur, ton audio n'est envoyé nulle part.</p>
+
+  <div class="card">
+    <p id="status">Chargement de l'IA…</p>
+
+    <label class="drop" id="drop">
+      <strong>📁 Choisis un fichier audio</strong>
+      <span>ou glisse-le ici (wav, mp3, ogg, m4a…)</span>
+      <input id="file" type="file" accept="audio/*" hidden>
+    </label>
+
+    <div class="or">— ou —</div>
+
+    <button id="rec" disabled>🎤 Enregistrer avec le micro</button>
+  </div>
+
+  <div class="card" id="result" hidden>
+    <audio id="player" controls></audio>
+    <div id="bars"></div>
+  </div>
+
+  <footer>
+    Modèle entraîné sur NSynth (Google Magenta, CC BY 4.0).<br>
+    Fonctionne mieux avec une note ou un instrument seul, sans bruit de fond.
+  </footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.1/dist/ort.min.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const MAX_WINDOWS = 10;
+const EMOJI = {
+  bass: "🎸", brass: "🎺", flute: "🎶", guitar: "🎸", keyboard: "🎹", mallet: "🥁",
+  organ: "🎹", reed: "🎷", string: "🎻", synth_lead: "🎛️", vocal: "🎤",
+};
+
+let cfg, session, filters, fft, hann;
+
+function setStatus(msg, isError = false) {
+  const el = $("#status");
+  el.textContent = msg;
+  el.classList.toggle("error", isError);
+}
+
+/* ---------- Chargement ---------- */
+async function init() {
+  try {
+    cfg = await (await fetch("config.json")).json();
+    filters = Float32Array.from(cfg.mel_filters);
+    fft = makeFFT(cfg.n_fft);
+    hann = new Float32Array(cfg.n_fft);
+    for (let i = 0; i < cfg.n_fft; i++) hann[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / cfg.n_fft);
+
+    ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.1/dist/";
+    session = await ort.InferenceSession.create("model.onnx", { executionProviders: ["wasm"] });
+
+    setStatus("Prêt ! Envoie un son 👇");
+    $("#rec").disabled = false;
+  } catch (e) {
+    console.error(e);
+    setStatus("Impossible de charger le modèle (model.onnx / config.json). Vérifie qu'ils sont à côté de index.html et que le site est bien hébergé.", true);
+  }
+}
+
+/* ---------- FFT (radix-2) ---------- */
+function makeFFT(n) {
+  const cos = new Float32Array(n / 2), sin = new Float32Array(n / 2);
+  for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos((2 * Math.PI * i) / n); sin[i] = Math.sin((2 * Math.PI * i) / n); }
+  const bits = Math.log2(n), rev = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    let r = 0;
+    for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b);
+    rev[i] = r;
+  }
+  return function (re, im) {
+    for (let i = 0; i < n; i++) {
+      const j = rev[i];
+      if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    }
+    for (let size = 2; size <= n; size *= 2) {
+      const half = size / 2, step = n / size;
+      for (let i = 0; i < n; i += size) {
+        for (let j = i, k = 0; j < i + half; j++, k += step) {
+          const l = j + half;
+          const tre = re[l] * cos[k] + im[l] * sin[k];
+          const tim = -re[l] * sin[k] + im[l] * cos[k];
+          re[l] = re[j] - tre; im[l] = im[j] - tim;
+          re[j] += tre; im[j] += tim;
+        }
+      }
+    }
+  };
+}
+
+/* ---------- Spectrogramme mel (identique à librosa) ---------- */
+function melFromWaveform(y) {
+  const N = cfg.n_fft, H = cfg.hop, pad = N / 2;
+  const L = Math.round(cfg.sr * cfg.duration);
+  const T = cfg.n_frames, M = cfg.n_mels, F = N / 2 + 1;
+
+  // signal complété à 4 s puis "reflect padding" comme librosa (center=True)
+  const x = new Float32Array(L + 2 * pad);
+  const n = Math.min(y.length, L);
+  for (let i = 0; i < n; i++) x[pad + i] = y[i];
+  for (let i = 0; i < pad; i++) {
+    x[i] = pad - i < L ? x[pad + (pad - i)] : 0;
+    x[pad + L + i] = L - 2 - i >= 0 ? x[pad + (L - 2 - i)] : 0;
+  }
+
+  const mel = new Float32Array(M * T);
+  const re = new Float32Array(N), im = new Float32Array(N), power = new Float32Array(F);
+  for (let t = 0; t < T; t++) {
+    const off = t * H;
+    for (let i = 0; i < N; i++) { re[i] = x[off + i] * hann[i]; im[i] = 0; }
+    fft(re, im);
+    for (let k = 0; k < F; k++) power[k] = re[k] * re[k] + im[k] * im[k];
+    for (let m = 0; m < M; m++) {
+      let s = 0;
+      const base = m * F;
+      for (let k = 0; k < F; k++) s += filters[base + k] * power[k];
+      mel[m * T + t] = s;
+    }
+  }
+
+  // power_to_db(ref=max, top_db=80)
+  const amin = 1e-10;
+  let max = 0;
+  for (let i = 0; i < mel.length; i++) if (mel[i] > max) max = mel[i];
+  const refDb = 10 * Math.log10(Math.max(amin, max));
+  let maxDb = -Infinity;
+  for (let i = 0; i < mel.length; i++) {
+    mel[i] = 10 * Math.log10(Math.max(amin, mel[i])) - refDb;
+    if (mel[i] > maxDb) maxDb = mel[i];
+  }
+  let mean = 0;
+  for (let i = 0; i < mel.length; i++) { mel[i] = Math.max(mel[i], maxDb - 80); mean += mel[i]; }
+  mean /= mel.length;
+  let v = 0;
+  for (let i = 0; i < mel.length; i++) v += (mel[i] - mean) ** 2;
+  const std = Math.sqrt(v / mel.length);
+  for (let i = 0; i < mel.length; i++) mel[i] = (mel[i] - mean) / (std + 1e-6);
+  return mel;
+}
+
+/* ---------- Audio : décodage + rééchantillonnage 16 kHz mono ---------- */
+async function decodeTo16k(arrayBuffer) {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ctx = new AC();
+  const buf = await ctx.decodeAudioData(arrayBuffer.slice(0));
+  ctx.close();
+  const len = Math.max(1, Math.ceil(buf.duration * cfg.sr));
+  const off = new OfflineAudioContext(1, len, cfg.sr);
+  const src = off.createBufferSource();
+  src.buffer = buf;
+  src.connect(off.destination);
+  src.start();
+  const out = await off.startRendering();
+  return out.getChannelData(0);
+}
+
+/* ---------- Prédiction ---------- */
+async function predict(y) {
+  const L = Math.round(cfg.sr * cfg.duration);
+  const starts = [];
+  for (let d = 0; d < Math.max(1, y.length - L / 2) && starts.length < MAX_WINDOWS; d += L) starts.push(d);
+
+  const probs = new Float32Array(cfg.classes.length);
+  for (const d of starts) {
+    const mel = melFromWaveform(y.subarray(d, d + L));
+    const input = new ort.Tensor("float32", mel, [1, 1, cfg.n_mels, cfg.n_frames]);
+    const out = await session.run({ mel: input });
+    const logits = out[Object.keys(out)[0]].data;
+    const mx = Math.max(...logits);
+    const exps = Array.from(logits, (z) => Math.exp(z - mx));
+    const sum = exps.reduce((a, b) => a + b, 0);
+    exps.forEach((e, i) => (probs[i] += e / sum / starts.length));
+  }
+  return probs;
+}
+
+function showResults(probs, url) {
+  $("#player").src = url;
+  const order = [...probs.keys()].sort((a, b) => probs[b] - probs[a]).slice(0, 3);
+  $("#bars").innerHTML = order.map((i, rank) => {
+    const cls = cfg.classes[i];
+    const pct = (probs[i] * 100).toFixed(1);
+    const nom = cfg.names_fr[cls] || cls;
+    return `<div class="row ${rank === 0 ? "top" : ""}">
+      <div class="label"><span>${EMOJI[cls] || "🎵"} ${nom}</span><small>${pct} %</small></div>
+      <div class="track"><div class="fill" data-w="${pct}"></div></div></div>`;
+  }).join("");
+  $("#result").hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() =>
+    document.querySelectorAll(".fill").forEach((el) => (el.style.width = el.dataset.w + "%"))));
+}
+
+async function analyse(arrayBuffer, url) {
+  try {
+    $("#rec").disabled = true;
+    setStatus("Analyse en cours…");
+    const y = await decodeTo16k(arrayBuffer);
+    const probs = await predict(y);
+    showResults(probs, url);
+    setStatus("Voilà ce que l'IA a entendu 👇");
+  } catch (e) {
+    console.error(e);
+    setStatus("Impossible de lire ce son. Essaie un autre fichier (wav ou mp3).", true);
+  } finally {
+    $("#rec").disabled = false;
+  }
+}
+
+/* ---------- Fichier ---------- */
+async function handleFile(file) {
+  if (!file || !session) return;
+  await analyse(await file.arrayBuffer(), URL.createObjectURL(file));
+}
+$("#file").addEventListener("change", (e) => handleFile(e.target.files[0]));
+const drop = $("#drop");
+["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (e) => handleFile(e.dataTransfer.files[0]));
+
+/* ---------- Micro ---------- */
+let recorder = null, chunks = [], timer = null;
+$("#rec").addEventListener("click", async () => {
+  if (recorder) { recorder.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (e) => chunks.push(e.data);
+    recorder.onstop = async () => {
+      clearTimeout(timer);
+      stream.getTracks().forEach((t) => t.stop());
+      const blob = new Blob(chunks, { type: recorder.mimeType });
+      recorder = null;
+      $("#rec").textContent = "🎤 Enregistrer avec le micro";
+      $("#rec").classList.remove("recording");
+      await analyse(await blob.arrayBuffer(), URL.createObjectURL(blob));
+    };
+    recorder.start();
+    $("#rec").textContent = "⏹ Arrêter l'enregistrement";
+    $("#rec").classList.add("recording");
+    setStatus("Je t'écoute… (10 s max)");
+    timer = setTimeout(() => recorder && recorder.stop(), 10000);
+  } catch (e) {
+    setStatus("Micro inaccessible : autorise-le dans ton navigateur.", true);
+  }
+});
+
+init();
+</script>
+</body>
+</html>
